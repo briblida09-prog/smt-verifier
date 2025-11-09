@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>🔍 نظام التحقق من أكواد SMT</title>
+<style>
+body {
+  background:#111;
+  color:#eee;
+  font-family:'Cairo',sans-serif;
+  text-align:center;
+  padding:20px;
+}
+input, button {
+  font-size:18px;
+  padding:10px;
+  margin:10px;
+  border-radius:8px;
+}
+input {
+  width:300px;
+  border:2px solid #555;
+}
+button {
+  cursor:pointer;
+  border:none;
+}
+.ok { color:#0f0; font-weight:bold; }
+.err { color:#f33; font-weight:bold; }
+
+.box {
+  background:#222;
+  border-radius:10px;
+  padding:20px;
+  margin:auto;
+  width:fit-content;
+  box-shadow:0 0 10px #000;
+}
+
+.log-box {
+  background:#1a1a1a;
+  padding:10px;
+  margin-top:20px;
+  border-radius:10px;
+  max-width:700px;
+  margin:auto;
+}
+
+table {
+  width:100%;
+  border-collapse:collapse;
+  margin-top:10px;
+}
+th, td {
+  border:1px solid #444;
+  padding:8px;
+}
+th { background:#333; }
+
+button.save { background:#007bff; color:white; }
+button.clear { background:#d33; color:white; }
+button.export { background:#0a0; color:white; }
+button.refresh { background:#ff9800; color:#fff; }
+</style>
+</head>
+
+<body>
+<h2>🔍 نظام التحقق من أكواد SMT</h2>
+
+<div class="box">
+  <input id="codeInput" type="text" placeholder="أدخل كود القطعة...">
+  <button onclick="checkCode()">تحقق</button>
+  <button class="refresh" onclick="loadData()">🔄 تحديث البيانات</button>
+  <div id="result"></div>
+  <br>
+  <button class="save" onclick="saveLog()">💾 حفظ في السجل</button>
+</div>
+
+<div class="log-box">
+  <h3>📜 سجل التحقق (محلي)</h3>
+  <button class="export" onclick="exportCSV()">📤 تحميل CSV</button>
+  <button class="clear" onclick="clearLog()">🧹 مسح السجل</button>
+  <table id="logTable">
+    <thead>
+      <tr>
+        <th>التاريخ</th>
+        <th>النتيجة</th>
+        <th>موقع التغذية</th>
+        <th>القيمة</th>
+        <th>الكمية</th>
+        <th>الكود</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<script>
+let sheetData = [];
+let lastResult = {status:"غير مطابق", feeder:"-", value:"-", qty:"-"};
+
+// 🔗 رابط Google Sheets (ملفك)
+const sheetUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQWZ1TaByeiS3-zNCi4tA313cELilLD7kW53_1XE--hw8p4ucfaCewUKZR8P3BrpwRPjWT-q1kXPGV7/pub?output=csv";
+
+async function loadData() {
+  const resultDiv = document.getElementById("result");
+  resultDiv.innerHTML = "⏳ جاري تحميل البيانات...";
+  try {
+    const response = await fetch(sheetUrl);
+    const csvText = await response.text();
+    sheetData = csvText.split("\n").map(r => r.split(",").map(c => c.trim()));
+    resultDiv.innerHTML = `<span class="ok">✅ تم تحديث البيانات (${sheetData.length} صف)</span>`;
+  } catch (error) {
+    resultDiv.innerHTML = "<span class='err'>⚠️ خطأ في تحميل البيانات من Google Sheets.</span>";
+    console.error(error);
+  }
+}
+
+// التحقق من الكود
+function checkCode() {
+  const codeInput = document.getElementById("codeInput").value.trim();
+  const resultDiv = document.getElementById("result");
+
+  if (!sheetData.length) {
+    resultDiv.innerHTML = "<span class='err'>⚠️ لم يتم تحميل البيانات بعد. اضغط زر تحديث.</span>";
+    return;
+  }
+
+  const match = sheetData.find(r => r[0] && r[0].replace(/\s+/g,"") === codeInput.replace(/\s+/g,""));
+
+  if (match) {
+    lastResult = {
+      status:"مطابق ✅",
+      feeder: match[1] || "-",
+      value: match[2] || "-",
+      qty: match[3] || "-"
+    };
+    resultDiv.innerHTML = `<span class='ok'>✅ الكود مطابق!</span><br>
+    📍 موقع التغذية: <b>${lastResult.feeder}</b><br>
+    💡 القيمة: <b>${lastResult.value}</b><br>
+    🔢 الكمية: <b>${lastResult.qty}</b>`;
+  } else {
+    lastResult = {status:"غير مطابق ❌", feeder:"-", value:"-", qty:"-"};
+    resultDiv.innerHTML = "<span class='err'>❌ لا يوجد تطابق لهذا الكود.</span>";
+  }
+}
+
+// حفظ في السجل
+function saveLog() {
+  const code = document.getElementById("codeInput").value.trim();
+  if (!code) return alert("⚠️ أدخل الكود أولاً.");
+
+  const now = new Date().toLocaleString("ar-DZ");
+  const table = document.querySelector("#logTable tbody");
+  const row = document.createElement("tr");
+
+  row.innerHTML = `
+    <td>${now}</td>
+    <td>${lastResult.status}</td>
+    <td>${lastResult.feeder}</td>
+    <td>${lastResult.value}</td>
+    <td>${lastResult.qty}</td>
+    <td>${code}</td>
+  `;
+  table.appendChild(row);
+}
+
+// مسح السجل
+function clearLog() {
+  document.querySelector("#logTable tbody").innerHTML = "";
+}
+
+// تحميل السجل كـ CSV
+function exportCSV() {
+  const rows = [...document.querySelectorAll("#logTable tr")].map(r =>
+    [...r.children].map(td => td.innerText).join(",")
+  ).join("\n");
+
+  const blob = new Blob([rows], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "SMT_Log.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// تحميل البيانات تلقائياً عند فتح الصفحة
+loadData();
+</script>
+
+</body>
+</html>
